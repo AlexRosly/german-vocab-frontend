@@ -1,5 +1,15 @@
 // Russian source messages are stable UI keys, never vocabulary content.
 export const MESSAGES = {
+  "Назад": {"de":"Zurück","en":"Back","uk":"Назад"},
+  "Без оценки: {0}": {"de": "Unbewertet: {0}", "en": "Ungraded: {0}", "uk": "Без оцінки: {0}"},
+  "Нет ответов для сохранения. Прогресс не изменён.": {"de": "Keine Antworten zum Speichern. Der Fortschritt ist unverändert.", "en": "No answers to save. Progress is unchanged.", "uk": "Немає відповідей для збереження. Прогрес не змінено."},
+  "Отвечено: {current} из {total}": {"de": "Beantwortet: {current} von {total}", "en": "Answered: {current} of {total}", "uk": "Відповідей: {current} із {total}"},
+  "Пропуск откладывает слово в конец. Оно не получает оценку и не меняет прогресс.": {"de": "Überspringen stellt das Wort ans Ende. Ohne Bewertung bleibt der Fortschritt unverändert.", "en": "Skipping moves the word to the end. It is not graded and does not change progress.", "uk": "Пропуск відкладає слово в кінець. Воно не отримує оцінку й не змінює прогрес."},
+  "Пропустить слово": {"de": "Wort überspringen", "en": "Skip word", "uk": "Пропустити слово"},
+  "Навигация тренировки": {"de": "Navigation im Training", "en": "Training navigation", "uk": "Навігація тренування"},
+  "Ответ выбран:": {"de": "Gewählte Antwort:", "en": "Selected answer:", "uk": "Вибрана відповідь:"},
+  "Отложенное слово. Повторный пропуск оставит его без оценки.": {"de": "Zurückgestelltes Wort. Erneutes Überspringen lässt es unbewertet.", "en": "Deferred word. Skipping again leaves it ungraded.", "uk": "Відкладене слово. Повторний пропуск залишить його без оцінки."},
+  "Просмотр прошлого ответа. Прогресс не меняется.": {"de": "Ansicht einer früheren Antwort. Der Fortschritt bleibt unverändert.", "en": "Viewing a previous answer. Progress stays unchanged.", "uk": "Перегляд попередньої відповіді. Прогрес не змінюється."},
   "Другое изображение ещё обрабатывается. Повторите через несколько секунд": {"de": "Ein anderes Bild wird noch verarbeitet. In einigen Sekunden erneut versuchen", "en": "Another image is being processed. Try again in a few seconds", "uk": "Інше зображення ще обробляється. Повторіть за кілька секунд"},
   "Изображение": {"de": "Bild", "en": "Image", "uk": "Зображення"},
   "Изменить изображение": {"de": "Bild ändern", "en": "Change image", "uk": "Змінити зображення"},

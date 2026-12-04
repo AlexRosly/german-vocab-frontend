@@ -20,6 +20,7 @@ import { bookOptions, bookFilterOptions, matchesBook, matchesLesson as matchesBo
 import { GoogleAccountPanel } from "./google-account-panel";
 import practiceStyles from "./practice-card.module.css";
 import { PracticeCard } from "./practice-card";
+import { newPracticeSession, practiceCurrentId, practiceRecordedAnswer, practiceCanGoBack, recordPracticeAnswer, navigatePractice, type PracticeSession, type PracticeNavigation } from "@/lib/practice-session";
 import { DifficultTrainingAction, DifficultWordToggle } from "./difficult-words";
 import { DailyNewWordsSummary } from "./daily-new-words";
 import { dailyNewWordsPlan, plannedNewWords } from "@/lib/daily-new-words";
@@ -233,10 +234,8 @@ export function WordDashboard({ user }: { user: AuthUser }) {
   const [sessionPracticeMode, setSessionPracticeMode] = useState<PracticeMode>("forward");
   const answerLock = useRef(false);
   const [studyMode, setStudyMode] = useState(false);
-  const [studyIndex, setStudyIndex] = useState(0);
+  const [practiceSession, setPracticeSession] = useState(() => newPracticeSession([]));
   const [showTranslation, setShowTranslation] = useState(false);
-  const [knownWordIds, setKnownWordIds] = useState<string[]>([]);
-  const [unknownWordIds, setUnknownWordIds] = useState<string[]>([]);
   const [studyFinished, setStudyFinished] = useState(false);
   const [studySaving, setStudySaving] = useState(false);
   const [studySaved, setStudySaved] = useState(false);
@@ -273,6 +272,10 @@ export function WordDashboard({ user }: { user: AuthUser }) {
   const [progressLoading, setProgressLoading] = useState(false);
   const [progressError, setProgressError] = useState("");
   const [studyWords, setStudyWords] = useState<Word[]>([]);
+  const studyIndex = studyWords.findIndex(word => word.id === practiceCurrentId(practiceSession));
+  const knownWordIds = practiceSession.answers.filter(row => row.answer === "KNOWN").map(row => row.wordId);
+  const unknownWordIds = practiceSession.answers.filter(row => row.answer === "NEEDS_REVIEW").map(row => row.wordId);
+
   const [duePool, setDuePool] = useState<(Word & ReviewSchedule)[]>([]);
   const [dueLoading, setDueLoading] = useState(false);
   const [dueError, setDueError] = useState("");
@@ -575,8 +578,7 @@ export function WordDashboard({ user }: { user: AuthUser }) {
       setStudyWords([]);
       setStudyFinished(false);
       setStudySaved(false);
-      setKnownWordIds([]);
-      setUnknownWordIds([]);
+      setPracticeSession(newPracticeSession([]));
       studyRequestKey.current = null;
 
       await loadWords();
@@ -754,10 +756,8 @@ export function WordDashboard({ user }: { user: AuthUser }) {
     setSessionPracticeMode(mode);
     setSessionHistoryMode(studyProgress?.historyVersion === 2 ? mode : undefined);
     setStudyWords(wordsToStudy);
-    setStudyIndex(0);
+    setPracticeSession(newPracticeSession(wordsToStudy.map(word => word.id)));
     setShowTranslation(false);
-    setKnownWordIds([]);
-    setUnknownWordIds([]);
     setStudyFinished(false);
     setStudySaving(false);
     setStudySaved(false);
@@ -836,47 +836,42 @@ export function WordDashboard({ user }: { user: AuthUser }) {
     setShowTranslation(true);
   }
 
-  async function answerStudyCard(knewWord: boolean) {
-    const currentWord = studyWords[studyIndex];
+  function answerStudyCard(knewWord: boolean) {
+    if (studySaving || trainingDifficultBusy || dictionaryLoading || answerLock.current) return;
+    const next = recordPracticeAnswer(practiceSession, knewWord);
+    if (next === practiceSession) return;
+    answerLock.current = true; stopSpeech();
+    setPracticeSession(next); setShowTranslation(true);
+  }
 
-    if (!currentWord || studySaving || answerLock.current) return;
-    answerLock.current = true;
-    stopSpeech();
+  function navigateStudy(action: PracticeNavigation) {
+    if (studySaving || trainingDifficultBusy || dictionaryLoading || answerLock.current) return;
+    const next = navigatePractice(practiceSession, action);
+    if (next === practiceSession) return;
+    answerLock.current = true; stopSpeech(); setShowTranslation(false);
+    setPracticeSession(next);
+    if (!next.queue.length && next.review === null) void finishStudySession(next);
+  }
 
-    const nextKnownWordIds = knewWord
-      ? knownWordIds.includes(currentWord.id)
-        ? knownWordIds
-        : [...knownWordIds, currentWord.id]
-      : knownWordIds.filter((id) => id !== currentWord.id);
+  function finishStudy() {
+    if (studySaving || trainingDifficultBusy || dictionaryLoading || answerLock.current) return;
+    answerLock.current = true; stopSpeech();
+    void finishStudySession(practiceSession);
+  }
 
-    const nextUnknownWordIds = knewWord
-      ? unknownWordIds.filter((id) => id !== currentWord.id)
-      : unknownWordIds.includes(currentWord.id)
-        ? unknownWordIds
-        : [...unknownWordIds, currentWord.id];
-
-    setKnownWordIds(nextKnownWordIds);
-    setUnknownWordIds(nextUnknownWordIds);
-    setShowTranslation(false);
-
-    if (studyIndex + 1 < studyWords.length) {
-      setStudyIndex((current) => current + 1);
-      return;
-    }
-
-    const sessionWords = studyWords.map((word) => ({
-      wordId: word.id,
-      answer: nextKnownWordIds.includes(word.id)
-        ? ("KNOWN" as const)
-        : ("NEEDS_REVIEW" as const),
-    }));
-
+  async function finishStudySession(completedSession: PracticeSession) {
+    const sessionWords = completedSession.answers;
     setStudyMode(false);
     setStudyFinished(true);
     setStudySaving(true);
     setStudySaved(false);
     setStatus("Сохраняем результаты тренировки…");
 
+    if (!sessionWords.length) {
+      setStudySaving(false); setStudySaved(true);
+      setStatus("Нет ответов для сохранения. Прогресс не изменён.");
+      return;
+    }
     try {
       await saveStudySession(sessionWords);
 
@@ -999,7 +994,7 @@ export function WordDashboard({ user }: { user: AuthUser }) {
   useEffect(() => {
     if (studyMode) studyHeading.current?.focus();
   }, [studyMode]);
-  useEffect(() => { answerLock.current = false; }, [studyIndex, studyMode, studyWords]);
+  useEffect(() => { answerLock.current = false; }, [practiceSession, studyMode, studyWords]);
 
   const loadStudyProgress = useCallback(async () => {
     const request = ++progressRequest.current;
@@ -1098,7 +1093,7 @@ export function WordDashboard({ user }: { user: AuthUser }) {
 
   async function syncAfterCardChange() {
     setStudyWords([]); setStudyFinished(false); setStudySaved(false);
-    setKnownWordIds([]); setUnknownWordIds([]); studyRequestKey.current = null;
+    setPracticeSession(newPracticeSession([])); studyRequestKey.current = null;
     await Promise.all([loadWords(), loadStudyProgress(), loadDueWords()]);
   }
 
@@ -1125,8 +1120,7 @@ export function WordDashboard({ user }: { user: AuthUser }) {
       setStudyWords([]);
       setStudyFinished(false);
       setStudySaved(false);
-      setKnownWordIds([]);
-      setUnknownWordIds([]);
+      setPracticeSession(newPracticeSession([]));
       studyRequestKey.current = null;
       await Promise.all([loadWords(), loadStudyProgress(), loadDueWords()]);
     } finally { setLanguageChanging(false); }
@@ -1877,13 +1871,13 @@ export function WordDashboard({ user }: { user: AuthUser }) {
               <section className="study-panel">
                 <h3 ref={studyHeading} tabIndex={-1}>{t("Тренировка")}</h3>
                 <div className="study-header">
-                  <span>{t("Карточка {current} из {total}", { current: studyIndex + 1, total: studyWords.length })}
+                  <span>{t("Отвечено: {current} из {total}", { current: practiceSession.answers.length, total: studyWords.length })}
                   </span>
 
                   <button
                     type="button"
                     className="small-button secondary-button"
-                    onClick={() => setStudyMode(false)} disabled={trainingDifficultBusy || dictionaryLoading}
+                    onClick={finishStudy} disabled={trainingDifficultBusy || dictionaryLoading}
                   >{t("Завершить")}</button>
                 </div>
 
@@ -1891,15 +1885,22 @@ export function WordDashboard({ user }: { user: AuthUser }) {
                   <div
                     className="study-progress-fill"
                     style={{
-                      width: `${((studyIndex + 1) / studyWords.length) * 100}%`,
+                      width: `${((practiceSession.answers.length + practiceSession.omitted.length) / studyWords.length) * 100}%`,
                     }}
                   />
                 </div>
 
-                <PracticeCard imagesEnabled={wordImagesEnabled} neutralColor={words[0]?.neutralCardColor} key={`${sessionPracticeMode}:${studyWords[studyIndex].id}`} word={studyWords[studyIndex]} mode={sessionPracticeMode}
+                <PracticeCard imagesEnabled={wordImagesEnabled} neutralColor={words[0]?.neutralCardColor} key={`${sessionPracticeMode}:${studyWords[studyIndex].id}:${practiceSession.review === null ? "active" : "review"}`} word={studyWords[studyIndex]} mode={sessionPracticeMode}
                   examples={examplesByWord[studyWords[studyIndex].id] ?? []} revealed={showTranslation} onReveal={revealTranslation}
                   onAnswer={known => { void answerStudyCard(known); }} saving={studySaving || trainingDifficultBusy || dictionaryLoading} speechSupported={speechSupported}
-                  onSpeak={() => speakWord(studyWords[studyIndex])} onSpeakExample={speakExample} last={studyIndex === studyWords.length - 1} />
+                  onSpeak={() => speakWord(studyWords[studyIndex])} onSpeakExample={speakExample} last={practiceSession.queue.length === 1}
+                        recordedAnswer={practiceRecordedAnswer(practiceSession)}
+                        reviewing={practiceSession.review !== null}
+                        canGoBack={practiceCanGoBack(practiceSession)}
+                        deferred={practiceSession.deferred.includes(studyWords[studyIndex].id)}
+                        onPrevious={() => navigateStudy("previous")}
+                        onNext={() => navigateStudy("next")}
+                        onSkip={() => navigateStudy("skip")} />
 
                 <DifficultWordToggle german={studyWords[studyIndex].german}
                   entry={words.find(word => word.id === studyWords[studyIndex].id)?.dictionaryEntry ?? studyWords[studyIndex].dictionaryEntry}
@@ -1921,7 +1922,7 @@ export function WordDashboard({ user }: { user: AuthUser }) {
                 )}
 
                 {studySaved && (
-                  <p role="status">{t("✓ Результаты сохранены")}</p>
+                  <p role="status">{t(practiceSession.answers.length ? "✓ Результаты сохранены" : "Нет ответов для сохранения. Прогресс не изменён.")}</p>
                 )}
 
                 {!studySaving && !studySaved && (
@@ -1931,18 +1932,7 @@ export function WordDashboard({ user }: { user: AuthUser }) {
                     onClick={async () => {
                       setStudySaving(true);
                       setStatus("Повторяем сохранение результатов…");
-                      const sessionWords = studyWords
-                        .filter(
-                          (word) =>
-                            knownWordIds.includes(word.id) ||
-                            unknownWordIds.includes(word.id),
-                        )
-                        .map((word) => ({
-                          wordId: word.id,
-                          answer: knownWordIds.includes(word.id)
-                            ? ("KNOWN" as const)
-                            : ("NEEDS_REVIEW" as const),
-                        }));
+                      const sessionWords = practiceSession.answers;
 
                       try {
                         await saveStudySession(sessionWords);
@@ -1989,7 +1979,8 @@ export function WordDashboard({ user }: { user: AuthUser }) {
                   </div>
                 </div>
 
-                <div className="study-results-actions">
+                <p>{t("Без оценки: {0}", { 0: studyWords.length - practiceSession.answers.length })}</p>
+                      <div className="study-results-actions">
                   <button
                     type="button"
                     className="study-unknown-button"
@@ -2041,10 +2032,9 @@ export function WordDashboard({ user }: { user: AuthUser }) {
 
                     if (wordsToRepeat.length === 0) return;
 
-                    setStudyIndex(0);
+                    setPracticeSession(newPracticeSession([]));
                     setShowTranslation(false);
-                    setKnownWordIds([]);
-                    setUnknownWordIds([]);
+                    setPracticeSession(newPracticeSession([]));
                     setStudyFinished(false);
 
                     // В следующем шаге можно вынести слова для повторения

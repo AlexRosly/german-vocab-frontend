@@ -29,3 +29,7 @@
 .writtenAnswer input:focus-visible { outline: 3px solid #217c5b; outline-offset: 2px; }
 .inputActions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
 .inputActions button { min-height: 48px; flex: 1 1 150px; }
+
+.navigation { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.navigation button { min-height: 40px; padding: 8px 14px; font-size: 14px; line-height: 1.4; max-width: 100%; }
+@media (max-width: 420px) { .navigation button { flex: 1 1 110px; } }

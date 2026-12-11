@@ -33,10 +33,9 @@ function BookLessonFields({ words, selection, onChange, learning }: {
   </div>;
 }
 
-export function LearningControls({ words, selection, onChange, total, started, position, disabled, onBegin, onPrevious, onNext, onTrain }: {
+export function LearningControls({ words, selection, onChange, total, started, disabled, onBegin }: {
   words: readonly WorkspaceWord[]; selection: LessonSelection; onChange: (selection: LessonSelection) => void;
-  total: number; started: boolean; position: number; disabled: boolean;
-  onBegin: () => void; onPrevious: () => void; onNext: () => void; onTrain: () => void;
+  total: number; started: boolean; disabled: boolean; onBegin: () => void;
 }) {
   const { t, count } = useI18n();
   return <section aria-label={t('Обучение по книге и уроку')}>
@@ -47,7 +46,15 @@ export function LearningControls({ words, selection, onChange, total, started, p
       {selection.book && selection.lesson && <p role="status">{t('Для обучения: {0}', { 0: count(total) })}</p>}
       {!started && <button type="button" disabled={!selection.book || !selection.lesson || !total} onClick={onBegin}>{t('Начать обучение')}</button>}
     </fieldset>
-    {started && <div className={styles.learningNavigation}>
+  </section>;
+}
+
+export function LearningNavigation({ total, position, disabled, onPrevious, onNext, onTrain }: {
+  total: number; position: number; disabled: boolean;
+  onPrevious: () => void; onNext: () => void; onTrain: () => void;
+}) {
+  const { t } = useI18n();
+  return <nav className={styles.learningNavigation} aria-label={t('Обучение по книге и уроку')}>
       <p aria-live="polite">{total ? t('Карточка {current} из {total}', { current: position + 1, total }) : t('В выбранном уроке нет активных слов')}</p>
       <div className={styles.lessonButtons}>
         <button type="button" disabled={disabled || position === 0 || !total} onClick={onPrevious}>{t('Предыдущая карточка')}</button>
@@ -55,8 +62,7 @@ export function LearningControls({ words, selection, onChange, total, started, p
         <button type="button" disabled={disabled || !total} onClick={onTrain}>{t('Тренировать этот урок')}</button>
       </div>
       <p className={styles.hint}>{t('Отмечайте трудные слова прямо в карточке. Их можно повторить отдельно в тренировке.')}</p>
-    </div>}
-  </section>;
+  </nav>;
 }
 
 export function TrainingSelectionControls({ words, selection, onChange, disabled, difficultEnabled }: {

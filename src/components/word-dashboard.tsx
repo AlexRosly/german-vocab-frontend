@@ -28,7 +28,7 @@ import { OverdueReviewAction } from "./overdue-review-action";
 import { overdueReviewWords, type ReviewSchedule } from "@/lib/overdue-review";
 import { practiceWords, type PracticeMode } from "@/lib/practice-modes";
 import workspaceStyles from "./dictionary-workspace.module.css";
-import { LearningControls, TrainingSelectionControls } from "./dictionary-learning-controls";
+import { LearningControls, LearningNavigation, TrainingSelectionControls } from "./dictionary-learning-controls";
 import { DEFAULT_TRAINING_SELECTION, learningLessonWords, learningPosition, trainingFromLesson, trainingSelectionWords, type DictionaryArea, type LessonSelection, type TrainingSelection } from "@/lib/dictionary-workspace";
 import { DraftRelatedWords } from "./draft-related-words";
 import type { RelatedCard } from "@/lib/word-relations-client";
@@ -966,7 +966,10 @@ export function WordDashboard({ user }: { user: AuthUser }) {
     ? learningWords.slice(learningCardIndex, learningCardIndex + 1)
     : filteredWords.slice(0, visibleWordCount);
   useEffect(() => {
-    if (dictionaryArea === "learn" && learningStarted) learningCard.current?.focus();
+    if (dictionaryArea === "learn" && learningStarted && learningCard.current) {
+      learningCard.current.focus({ preventScroll: true });
+      learningCard.current.scrollIntoView({ block: "start" });
+    }
   }, [dictionaryArea, learningStarted, learningCardIndex, learningCurrentWordId]);
   const dailyNewPlan = !progressError && !progressLoading ? dailyNewWordsPlan(studyProgress) : null;
   const filteredNewWords = eligibleTrainingWords(filteredTrainingWords, newPool);
@@ -1812,12 +1815,10 @@ export function WordDashboard({ user }: { user: AuthUser }) {
                 <h3>{t("Найденные карточки")}</h3>
               </>}
               {dictionaryArea === "learn" && <LearningControls words={words} selection={learningSelection}
-                onChange={changeLearningSelection} total={learningWords.length} started={learningStarted} position={learningCardIndex}
+                onChange={changeLearningSelection} total={learningWords.length} started={learningStarted}
                 disabled={trainingLocked || exampleBusyWordId !== null}
                 onBegin={() => { setLearningIndex(0); setLearningStarted(true); }}
-                onPrevious={() => { stopSpeech(); setLearningIndex(Math.max(0, learningCardIndex - 1)); }}
-                onNext={() => { stopSpeech(); setLearningIndex(Math.min(learningWords.length - 1, learningCardIndex + 1)); }}
-                onTrain={trainLearningLesson} />}
+                />}
               {dictionaryArea === "training" && <>
                 <TrainingSelectionControls words={words} selection={trainingSelection} onChange={setTrainingSelection}
                   disabled={trainingLocked} difficultEnabled={difficultEnabled} />
@@ -2318,6 +2319,13 @@ export function WordDashboard({ user }: { user: AuthUser }) {
                 {dictionaryArea === "search" && visibleWordCount < filteredWords.length && <button type="button" className="small-button secondary-button" onClick={() => setVisibleWordCount(value => value + 30)}>{t("Показать ещё 30 карточек")}</button>}
               </div>
             ))}
+              {dictionaryArea === "learn" && learningStarted && !studyMode && !studyFinished && (
+                <LearningNavigation total={learningWords.length} position={learningCardIndex}
+                  disabled={trainingLocked || exampleBusyWordId !== null}
+                  onPrevious={() => { stopSpeech(); setLearningIndex(Math.max(0, learningCardIndex - 1)); }}
+                  onNext={() => { stopSpeech(); setLearningIndex(Math.min(learningWords.length - 1, learningCardIndex + 1)); }}
+                  onTrain={trainLearningLesson} />
+              )}
           </section>}
         </section>
         </>
